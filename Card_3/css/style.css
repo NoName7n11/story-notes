@@ -1,0 +1,378 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #f7efe1; }
+body {
+  font-family: Caveat, cursive; color: #3b3330;
+  user-select: none; -webkit-user-select: none; touch-action: none; }
+
+#stage { position: fixed; inset: 0; overflow: hidden; cursor: grab; }
+#stage:active { cursor: grabbing; }
+
+/* The track is the stacking context the paintings blend into, so the paper lives on it (and moves with the pages). */
+#track {
+  display: flex; width: max-content; height: 100%; will-change: transform;   /* as wide as all sheets, so the paper is behind every one */
+  /* warm cream paper with a faint grain */
+  background: #f7efe1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .3 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---- one sheet ---- */
+.sheet {
+  flex: 0 0 100vw; height: 100%; position: relative;
+  display: grid; padding: 6vh 5vw 5vh; gap: 2.5vh 3vw;
+  /* a soft wash of the month's colour behind the paintings */
+  background: radial-gradient(55% 50% at 62% 42%, color-mix(in srgb, var(--tone) 14%, transparent), transparent 72%);
+}
+
+/* Paintings and lettering sit on white paper; multiply drops the white into the cream.
+   The blend is set on the outermost moving box, because a moving (transformed) box blends only as a whole. */
+.title, .p { mix-blend-mode: multiply; }
+/* decorations: painted on white like the rest, so multiply drops the white; they never take taps */
+.deco { position: absolute; width: var(--w); height: auto; z-index: 2; pointer-events: none; mix-blend-mode: multiply;
+  --at-x: var(--x, 0px); --at-y: var(--y, 0px); }
+.deco.tl { top: var(--at-y); left: var(--at-x); } .deco.tr { top: var(--at-y); right: var(--at-x); }
+.deco.bl { bottom: var(--at-y); left: var(--at-x); } .deco.br { bottom: var(--at-y); right: var(--at-x); }
+@media (min-aspect-ratio: 4/5) { .deco.nolap { display: none; }
+  /* back (laptop): big and faded under the words, as phone.back does on the phone (rules below) */
+  .deco.lback { z-index: -1; opacity: .4; }
+  .sheet:has(.deco.lback) .p { mix-blend-mode: normal; }
+  .sheet:has(.deco.lback) .frame { isolation: isolate;
+    --feather: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent),
+      linear-gradient(to bottom, transparent, #000 6%, #000 94%, transparent); }
+  .sheet:has(.deco.lback) .frame::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #f7efe1;
+    mask-image: var(--feather); mask-composite: intersect; }
+  .sheet:has(.deco.lback) .frame :is(video, img) { mix-blend-mode: multiply; mask-image: var(--feather); mask-composite: intersect; } }
+@media (max-aspect-ratio: 4/5) {
+  .deco { width: var(--pw, var(--w)); --at-x: var(--px, 0px); --at-y: var(--py, 0px); }
+  .deco:not(.ph) { display: none; }
+  /* the phone has its own corner: clear the laptop one, then place from p-* */
+  .deco.ph { top: auto; right: auto; bottom: auto; left: auto; }
+  .deco.p-tl { top: var(--at-y); left: var(--at-x); } .deco.p-tr { top: var(--at-y); right: var(--at-x); }
+  .deco.p-bl { bottom: var(--at-y); left: var(--at-x); } .deco.p-br { bottom: var(--at-y); right: var(--at-x); }
+  .deco.sway.p-tl, .deco.sway.p-tr { transform-origin: 50% 0; } .deco.sway.p-bl, .deco.sway.p-br { transform-origin: 50% 100%; }
+  /* part of the page, not a sticker: faded, and the words and paintings sit on top (after the petals in DOM order) */
+  .deco.back { z-index: -1; opacity: .45; }
+  /* multiply would let that cut-out show through the paintings: give each painting its own paper to multiply onto,
+     feathered at the edges so no box shows */
+  .sheet:has(.deco.back) .p { mix-blend-mode: normal; }
+  .sheet:has(.deco.back) .frame { isolation: isolate;
+    --feather: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent),
+      linear-gradient(to bottom, transparent, #000 6%, #000 94%, transparent); }
+  .sheet:has(.deco.back) .frame::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #f7efe1;
+    mask-image: var(--feather); mask-composite: intersect; }
+  .sheet:has(.deco.back) .frame :is(video, img) { mix-blend-mode: multiply; mask-image: var(--feather); mask-composite: intersect; }
+}
+.deco.mirror { transform: scaleX(-1); }
+/* rotate (not transform) so it adds to a mirror; a top cut-out swings from its top, a bottom one rocks on its base */
+.deco.sway { animation: sway 4.5s ease-in-out infinite alternate; transform-origin: 50% 0; }
+.deco.sway.bl, .deco.sway.br { transform-origin: 50% 100%; }
+@keyframes sway { from { rotate: -3deg; } to { rotate: 3deg; } }
+@media (prefers-reduced-motion: reduce) { .deco.sway { animation: none; } }
+
+.title { grid-area: title; display: flex; align-items: flex-end; gap: 1.2vw; min-height: 0; }
+.title img { height: 100%; width: auto; max-width: 100%; object-fit: contain; display: block; }
+.title .yr { height: 62%; }
+
+.p { grid-area: a; position: relative; min-width: 0; min-height: 0;
+  container-type: size; display: grid; place-items: center;
+  animation: bob 7s ease-in-out infinite alternate; rotate: -1.1deg; }
+.p.b { grid-area: b; animation-delay: -2.4s; rotate: .9deg; }
+.p.c { grid-area: c; animation-delay: -4.6s; rotate: -.5deg; }
+/* bob uses transform; the parallax (main.js) uses the separate translate property, so they add up */
+@keyframes bob { from { transform: translateY(-.4vh); } to { transform: translateY(.5vh); } }
+
+/* the painting keeps its shape inside its cell, with room left below for the swatch dots.
+   The tilt sits on .p, not here: GSAP animates this box's transform and would fold a rotate into it. */
+.frame { position: relative; width: min(100cqw, 100cqh * 1.52); container-type: inline-size; }
+.frame video, .frame img { display: block; width: 100%; height: auto; pointer-events: none; }
+
+.sw { position: absolute; left: 7%; top: 100%; margin-top: 1cqw; display: flex; gap: 1.8cqw; }
+.sw i { width: 3.2cqw; height: 2.9cqw; opacity: .85;
+  border-radius: 48% 52% 45% 55% / 55% 45% 55% 45%; }
+.sw i:nth-child(2) { rotate: 20deg; } .sw i:nth-child(3) { rotate: -12deg; } .sw i:nth-child(4) { rotate: 35deg; }
+
+/* one text size on every sheet, sized for a short passage */
+.line { grid-area: line; align-self: center; max-width: 34ch;
+  font-size: clamp(18px, 2.3vh + .45vw, 30px); line-height: 1.3; font-weight: 500; }
+
+/* ---- spill sheet: one still painting covers the sheet and runs on into the neighbours' margins.
+   z-index -1 keeps it under every other sheet's content, so it never covers them. ---- */
+.L-spill, .L-cover { display: block; padding: 0; background: none; }
+/* cover (December): the same full painting, kept to its own page, no fade */
+.L-cover { --ext: 0px; }
+.L-cover .spill { mask-image: none; }
+/* the calendar under the words: the narrower, lower arm of the sketch's L, set to the right */
+.say { container-type: inline-size; }
+.say .cal { position: relative; right: auto; top: auto; width: 72%; margin: 2.5vh 0 0 auto;
+  row-gap: 1.6cqw; font-size: 4.6cqw; }
+.say .cal .wd { font-size: 3.4cqw; }
+/* One painting runs across three sheets: its middle is this month's screen, and its two ends lie under
+   the neighbours, fading out along a wavy edge (narrow at the top, furthest at the bottom) so their own
+   paintings and words stay clear. --ext is how far it reaches into each neighbour. */
+.L-spill { --ext: 30vw; }
+.spill { position: absolute; top: 0; bottom: 0; left: calc(-1 * var(--ext)); right: calc(-1 * var(--ext));
+  z-index: -1; mix-blend-mode: multiply;
+  /* one mask, drawn as a single shape (wavy left end, the month, wavy right end), so the three parts
+     cannot leave a seam where they meet. The ends fade out; the month softens to 40% at its edges over 4vw.
+     Made by a script for --ext 30vw of a 160vw-wide picture; the phone has its own below. */
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 533.33 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='533.33' y1='0' y2='0'%3E%3Cstop offset='0.0713' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='0.1403' stop-color='%23fff' stop-opacity='0.12'/%3E%3Cstop offset='0.1875' stop-color='%23fff' stop-opacity='0.4'/%3E%3Cstop offset='0.2125' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.7875' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.8125' stop-color='%23fff' stop-opacity='0.4'/%3E%3Cstop offset='0.8597' stop-color='%23fff' stop-opacity='0.12'/%3E%3Cstop offset='0.9287' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-5%25' y='-20%25' width='110%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='2.5'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M90 -5 H443.33 C447.33 15 441.33 25 447.33 38 C453.33 50 463.33 52 466.33 62 C469.33 74 488.33 80 495.33 105 H38 C45 80 64 74 67 62 C70 52 80 50 86 38 C92 25 86 15 90 -5 Z' fill='url%28%23g%29' filter='url%28%23b%29'/%3E%3C/svg%3E");
+  mask-size: 100% 100%; mask-repeat: no-repeat; }
+/* August (the dark sheet) fades less on its own page: its edge stays at 75% instead of 40% */
+.L-spill.dark .spill { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 533.33 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='533.33' y1='0' y2='0'%3E%3Cstop offset='0.0713' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='0.1403' stop-color='%23fff' stop-opacity='0.12'/%3E%3Cstop offset='0.1875' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='0.2125' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.7875' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.8125' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='0.8597' stop-color='%23fff' stop-opacity='0.12'/%3E%3Cstop offset='0.9287' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-5%25' y='-20%25' width='110%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='2.5'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M90 -5 H443.33 C447.33 15 441.33 25 447.33 38 C453.33 50 463.33 52 466.33 62 C469.33 74 488.33 80 495.33 105 H38 C45 80 64 74 67 62 C70 52 80 50 86 38 C92 25 86 15 90 -5 Z' fill='url%28%23g%29' filter='url%28%23b%29'/%3E%3C/svg%3E"); }
+.spill picture, .spill img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fxbox { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.fxbox .fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the words sit on a soft, feathered patch of paper laid over the painting */
+.say { position: absolute; top: 6vh; right: 6vw; width: min(36vw, 560px); padding: 3vh 2.5vw 5.5vh; }
+/* fully opaque in the middle (the title's white must multiply onto solid paper, or it shows as a pale box); the blur feathers the rim */
+.say .wash { position: absolute; inset: 0; z-index: -1; border-radius: 46% 54% 50% 50% / 52% 48% 55% 45%;
+  background: #f7efe1; filter: blur(22px); }
+.say .title { height: 12vh; margin-bottom: 1.5vh; }
+.say .line { max-width: none; }
+/* a dark painting (August's night sky): no paper wash, light ink, the title drawn as it is */
+.dark .say .wash { display: none; }
+.dark .title { mix-blend-mode: normal; }
+.dark .say .line { color: #f6ecd6; text-shadow: 0 1px 8px rgb(10 16 40 / .7); }
+.line span { display: block; }
+
+/* December's calendar, drawn on the calm right half of its painting */
+.cal { position: absolute; right: 6%; top: 15%; width: 40%;
+  display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1.3cqw;
+  font-size: 3.5cqw; font-weight: 700; text-align: center; }
+.cal .wd { font-size: 2.6cqw; color: #8a7b70; font-weight: 500; }
+.cal .sun { color: #c4613f; }
+
+/* ---- wide screens (laptop) ---- */
+.L-duo  { grid-template: "title b" 20% "a b" 1fr "a line" 20% / 1fr 1fr; }
+.L-duor { grid-template: "b title" 20% "b a" 1fr "line a" 20% / 1fr 1fr; }
+.L-duor .title { justify-content: flex-end; }
+.L-duor .line { justify-self: end; text-align: right; }
+.L-trio { grid-template: "title title b" 20% "a a b" 1fr "a a c" 1fr "line line c" 17% / 1fr 1fr 1.15fr; }
+/* laptop: June's one short line is the whole passage, so it can be large (user review: too plain) */
+@media (min-aspect-ratio: 4/5) { .L-trio .line { max-width: 22ch; font-size: clamp(24px, 3.6vh + .5vw, 46px); } }
+/* one big painting with the words set into it: the title overlaps its top, the line is a paper slip on its corner */
+.L-solo { grid-template: "title" 17% "a" 1fr "line" 11% / 1fr; }
+.L-solo .title { position: relative; z-index: 2; justify-self: start; margin: 0 0 -5vh 6vw; }
+.L-solo .p { z-index: 1; grid-row: 1 / -1; padding: 9vh 0 3vh; }
+.L-solo .line { position: relative; z-index: 2; justify-self: end; margin: -6vh 6vw 0 0;
+  background: #fbf5ea; padding: .25em .8em .35em; rotate: -1.2deg;
+  box-shadow: 0 1px 0 #e4d6bf, 0 6px 14px -8px rgba(80, 60, 40, .35); }
+
+/* Block layouts, after the hand-drawn sketches (Group 2, 3, 4). Each painting floats in its own block,
+   so its part of the passage wraps round it, in an L where the sketch has one.
+   Laptop: the screen is wide, so each sketch becomes two rows. The first painting sits top right, level with
+   the title, its words on the left. g2/g3: the second painting bottom left, its words to its right.
+   g4: both paintings in a column on the right, the words in a column on the left.
+   flip (a spill month on the left): the second row moves right, so the bottom left, where the spill fades in, stays light. */
+.L-g2, .L-g3, .L-g4 { display: flex; flex-direction: column; gap: 2vh;
+  --pw: min(44vw, 39vh * 1.64); }   /* painting width: the most that lets two rows fit the screen's height */
+:is(.L-g2, .L-g3, .L-g4) .title { flex: none; height: 11vh; }
+/* the block shares the line's text size, so 15em is about a line's measure */
+:is(.L-g2, .L-g3, .L-g4) .blk { display: flow-root; font-size: calc(clamp(18px, 2.3vh + .45vw, 30px) * var(--fit, 1)); }
+:is(.L-g2, .L-g3, .L-g4) .p { container-type: normal; display: block; width: var(--pw); }
+:is(.L-g2, .L-g3, .L-g4) .frame { width: 100%; }
+:is(.L-g2, .L-g3, .L-g4) .line { max-width: none; font-size: inherit; }   /* the block's size, which --fit grows */
+/* the first painting rises level with the title; the margins keep the words clear of the swatch dots */
+:is(.L-g2, .L-g3, .L-g4) .p.a { float: right; margin: calc(-11vh - 2vh) 0 4vh 4vw; }
+:is(.L-g2, .L-g3, .L-g4) .p.a + .line, .L-g4 .p.b + .line { max-width: 15em; }
+:is(.L-g2, .L-g3) .p.b { float: left; margin: 0 4vw 4vh 0; }
+/* a block ends a measure past its painting, so the words wrap beside it and not under */
+:is(.L-g2, .L-g3) .blk:last-of-type { max-width: calc(var(--pw) + 4vw + 15em); }
+.L-g4 .p.b, :is(.L-g2, .L-g3).flip .p.b { float: right; margin: 0 0 4vh 4vw; }
+:is(.L-g2, .L-g3).flip .blk:last-of-type { margin-left: auto; }
+
+/* ---- the grid of the year (after December): "2027" over twelve painted tiles, the star bottom left ----
+   Tiles and star are plain painted paper, not buttons to look at: no border, no background. */
+.L-grid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; padding: 3vh 4vw;
+  /* tile size (user review: four wide tiles fill the screen edge to edge, three rows under the title) */
+  --t: 23vw; --th: 25vh; }
+.L-grid .title { flex: none; height: 11vh; }
+.tiles { display: grid; grid-template-columns: repeat(4, var(--t)); gap: 2.4vh 1.3vw; }
+.tile, .star { all: unset; position: relative; cursor: pointer; mix-blend-mode: multiply; }
+.tile { display: block; width: var(--t); height: var(--th); container-type: inline-size; transition: scale .3s; }
+.tile:hover { scale: 1.03; }
+.tile:focus-visible, .star:focus-visible { outline: 2px dashed #c4613f; outline-offset: 4px; }
+.tile img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: right center; pointer-events: none;
+  mask-image: linear-gradient(to right, transparent 42%, #000 66%); }
+/* a wide tile: the painting keeps its whole square on the right, and a soft blur of its own wash fills the rest */
+.tile::before { content: ''; position: absolute; inset: 3% 2%; z-index: -1; background: var(--wash) 0 0 / 260% auto;
+  filter: blur(14px) saturate(.9); opacity: .9; border-radius: 6% / 10%; }
+/* the words sit on the calm top left that every tile painting leaves */
+.tile .num { position: absolute; left: 7%; top: 6%; font-size: 12cqw; font-weight: 700; line-height: 1; color: #c4613f; }
+.tile .name { position: absolute; left: 7%; top: 30%; font-size: 7.5cqw; font-weight: 700; line-height: 1; }
+.tile .mini { position: absolute; left: 7%; top: 50%; width: 36%; display: grid; grid-template-columns: repeat(7, 1fr);
+  font-size: 3.4cqw; line-height: 1.25; text-align: center; color: #5a4d45; opacity: .8; }
+.tile .mini i { font-style: normal; }
+.star { position: absolute; left: .8vw; bottom: 1.2vh; width: min(9.5vh, 7vw);   /* about the cake's size (user review) */
+  z-index: 3; opacity: 0; pointer-events: none; }
+.star.on { opacity: 1; pointer-events: auto; }
+.star img { position: relative; display: block; width: 100%; animation: twinkle 2.4s ease-in-out infinite alternate; }
+/* the glow is a soft warm patch behind the star (a drop-shadow would trace its square of paper) */
+.star::before { content: ''; position: absolute; inset: -15%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 214 110 / .55), transparent); animation: glow 2.4s ease-in-out infinite alternate; }
+@keyframes twinkle { from { scale: .94; rotate: -4deg; } to { scale: 1.06; rotate: 4deg; } }
+@keyframes glow { from { opacity: .35; scale: .9; } to { opacity: 1; scale: 1.08; } }
+@media (prefers-reduced-motion: reduce) { .star img, .star::before { animation: none; } }
+
+/* ---- tall screens (phone) ---- */
+@media (max-aspect-ratio: 4/5) {
+  .sheet { padding: 5vh 4vw 6vh; gap: 1.6vh; }
+  .L-duo, .L-duor { grid-template: "title" 12% "a" 1fr "line" auto "b" 1fr / 1fr; }
+  .L-trio { grid-template: "title" 10% "a" 1fr "b" 1fr "c" 1fr "line" auto / 1fr; }
+  /* one big painting: a centred block, the painting a little wider than the page, the slip just under it */
+  .L-solo { grid-template: "title" 13vh "a" 70vw "line" auto / 1fr; align-content: center; }
+  .L-solo .title { margin: 0; }
+  .L-solo .p { grid-row: auto; padding: 0; }
+  .L-solo .frame { width: min(106cqw, 100cqh * 1.6); }
+  .L-solo .line { margin: 1vh 0 0; }
+  .title, .L-duor .title { justify-content: flex-start; }
+  .line, .L-duor .line { justify-self: center; text-align: center; font-size: clamp(19px, 5.4vw, 30px); }
+  /* panels lean to alternate sides, like pasted prints */
+  .L-duo .frame, .L-duor .frame, .L-trio .frame { width: min(94cqw, 100cqh * 1.52); }
+  .p.a, .p.c { place-items: center start; }
+  .p.b { place-items: center end; }
+  .L-spill { --ext: 55vw; }   /* the square phone painting: the month in the middle, the rest bleeding into each side */
+  .L-spill .spill { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 381.82 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='381.82' y1='0' y2='0'%3E%3Cstop offset='0.0995' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='0.1960' stop-color='%23fff' stop-opacity='0.12'/%3E%3Cstop offset='0.2619' stop-color='%23fff' stop-opacity='0.4'/%3E%3Cstop offset='0.2810' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.7190' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.7381' stop-color='%23fff' stop-opacity='0.4'/%3E%3Cstop offset='0.8040' stop-color='%23fff' stop-opacity='0.12'/%3E%3Cstop offset='0.9005' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-5%25' y='-20%25' width='110%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='2.5'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M90 -5 H291.82 C295.82 15 289.82 25 295.82 38 C301.82 50 311.82 52 314.82 62 C317.82 74 336.82 80 343.82 105 H38 C45 80 64 74 67 62 C70 52 80 50 86 38 C92 25 86 15 90 -5 Z' fill='url%28%23g%29' filter='url%28%23b%29'/%3E%3C/svg%3E"); }   /* the same mask, drawn for --ext 55vw */
+  .L-spill.dark .spill { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 381.82 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='381.82' y1='0' y2='0'%3E%3Cstop offset='0.0995' stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='0.1960' stop-color='%23fff' stop-opacity='0.12'/%3E%3Cstop offset='0.2619' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='0.2810' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.7190' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='0.7381' stop-color='%23fff' stop-opacity='0.75'/%3E%3Cstop offset='0.8040' stop-color='%23fff' stop-opacity='0.12'/%3E%3Cstop offset='0.9005' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-5%25' y='-20%25' width='110%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='2.5'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M90 -5 H291.82 C295.82 15 289.82 25 295.82 38 C301.82 50 311.82 52 314.82 62 C317.82 74 336.82 80 343.82 105 H38 C45 80 64 74 67 62 C70 52 80 50 86 38 C92 25 86 15 90 -5 Z' fill='url%28%23g%29' filter='url%28%23b%29'/%3E%3C/svg%3E"); }
+  .say { top: 3vh; left: 3vw; right: 3vw; width: auto; padding: 4vh 9vw 4.5vh; }   /* padding wider than the blur, so the title sits on solid paper */
+  .say .title { height: 9vh; }
+  #hint { left: 0; right: 0; text-align: center; bottom: 1.4vh; }
+  /* the sketches as drawn: title on top; a floated painting about three quarters wide, its words a narrow
+     column beside it and then a band under it (g3, and g2's first row); g2's second painting and both of g4's
+     span the page with the words under them. flip mirrors the floats. */
+  /* 64vw leaves the side column room for a long word ("Floodlights") */
+  /* --fit (main.js, sheets marked fit) grows the words and paintings so a tall phone's page is full */
+  /* --fit (main.js, sheets marked fit) fills a tall phone's page: the words, their spacing and the gaps grow;
+     the paintings grow only to 66vw, so the narrow column of words beside them stays */
+  .L-g2, .L-g3, .L-g4 { --pw: min(66vw, calc(min(64vw, 24vh * 1.64) * var(--fit, 1))); gap: calc(1.6vh * var(--fit, 1)); }
+  :is(.L-g2, .L-g3, .L-g4) .title { height: 8vh; }
+  :is(.L-g2, .L-g3, .L-g4) .blk { max-width: none !important; margin: 0 !important;
+    font-size: calc(clamp(19px, 5.4vw, 30px) * var(--fit, 1)); line-height: calc(1.3 + (var(--fit, 1) - 1) * .4); }
+  /* no room left under the passage: the bottom cut-out steps aside rather than sit on the words */
+  .cramped .deco.p-bl:not(.back), .cramped .deco.p-br:not(.back) { display: none; }
+  :is(.L-g2, .L-g3, .L-g4) .line { max-width: none !important; text-align: left; }
+  :is(.L-g2, .L-g3) .p.a { margin: 0 0 calc(2.5vh * var(--fit, 1)) 4vw; }
+  .L-g3 .p.b { float: left; margin: 0 4vw calc(2.5vh * var(--fit, 1)) 0; }
+  .L-g3.flip .p.a, .L-g2.flip .p.a { float: left; margin: 0 4vw 2.5vh 0; }
+  .L-g3.flip .p.b { float: right; margin: 0 0 2.5vh 4vw; }
+  /* 2 × 6 of wide tiles, so the twelve fill a tall screen (square tiles would come out no bigger than 3 × 4).
+     Each square painting is cropped to the wide tile, its cut edges feathered; the words sit on the left. */
+  .L-grid { gap: 1.2vh; padding: 3vh 3vw; justify-content: center;
+    --tw: 45.5vw; --th: calc((100vh - 6vh - 7vh - 7 * 1.2vh) / 6); }
+  .L-grid .title { height: 7vh; }
+  .has-bg::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: var(--bg) center top / 100% auto repeat-y; mix-blend-mode: multiply; opacity: .75; }
+  .tiles { grid-template-columns: repeat(2, var(--tw)); gap: 1.2vh 3vw; }
+  .tile { width: var(--tw); height: var(--th); aspect-ratio: auto; container-type: size; }
+  .tile img { object-fit: cover; object-position: 62% 58%;
+    mask-image: linear-gradient(to bottom, transparent, #000 13%, #000 87%, transparent),
+      linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+    mask-composite: intersect; }
+  .tile .num { left: 7%; top: 14%; font-size: 26cqh; }
+  .tile .name { left: 7%; top: 46%; font-size: 14cqh; }
+  .tile .mini { display: none; }   /* too small to read at this size */
+  /* small, over the bottom-left corner of the last row, leaving the tile under it tappable */
+  .star { width: 14vw; left: 1.5vw; bottom: 1vh; }
+  #track .L-g2 .p.b, #track .L-g4 .p { float: none;   /* #track: outranks the laptop floats */ width: min(92vw, 23vh * 1.64); margin: 0 auto 2vh; }
+}
+
+#hint { position: fixed; right: 5vw; bottom: 3.5vh; font-size: clamp(18px, 2.6vh, 26px); color: #c4613f;
+  pointer-events: none; transition: opacity .8s; }
+#hint.off { opacity: 0; }
+/* small, like the cake; hidden on the grid itself and under the why page and card */
+#tocal { all: unset; position: fixed; left: 1.5vw; bottom: 2vh; z-index: 10; width: min(10vh, 6vw); cursor: pointer;
+  mix-blend-mode: multiply; transition: opacity .5s, scale .3s; }
+#tocal img { display: block; width: 100%; }
+#tocal:hover { scale: 1.08; }
+#tocal:focus-visible { outline: 2px dashed #c4613f; outline-offset: 4px; }
+#tocal.off, .over-on #tocal { opacity: 0; pointer-events: none; }
+@media (max-aspect-ratio: 4/5) { #tocal { width: 13vw; left: 3vw; bottom: 1.5vh; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .p { animation: none; }
+}
+
+/* ---- phase 4: the password on December's calendar, 24/12 and the cake (finale.js) ---- */
+.cal span { position: relative; }
+.ask { display: none; margin: 1.5vh 0 0; text-align: right; color: #c4613f; font-size: clamp(18px, 2.4vh, 26px); font-weight: 700; }
+body[data-unlocked="1"]:not(.opened) .L-cover .ask { display: block; }
+body[data-unlocked="1"]:not(.opened) .L-cover .cal span:not(.wd):not(:empty) { cursor: pointer; }
+/* a tapped date gets a hand-drawn ring */
+.cal span.ring::after { content: ''; position: absolute; inset: -14% -2%; border: 2.5px solid #c4613f; rotate: -8deg;
+  border-radius: 52% 48% 55% 45% / 50% 55% 45% 50%; animation: ring .35s ease-out; }
+@keyframes ring { from { scale: .4; opacity: 0; } }
+.cake { position: absolute; z-index: 6; opacity: 0; pointer-events: none; }
+/* small, in the free corner beside the calendar (bottom left of the words' paper), and it stays there once opened */
+.opened .cake { pointer-events: auto; cursor: pointer; left: 5%; bottom: 7%; width: 19cqw;
+  display: flex; flex-direction: column; align-items: center; }
+/* its own soft patch of paper; inside the cake's layer the painting multiplies onto it
+   (its paper was lifted to white when it was made, so the paper disappears) */
+/* laptop: the cake sits in the December sheet's bottom-right corner; by then she knows the way, so the hint goes */
+.opened #hint { display: none; }
+.opened .sheet > .cake { left: auto; right: 2.5vw; bottom: 3vh; width: min(11vh, 7vw); }
+.sheet > .cake span { font-size: clamp(13px, 1.7vh, 18px); }
+.cake::before { content: ''; position: absolute; inset: -14% -20% -8%; z-index: -1; background: #f7efe1;
+  border-radius: 46% 54% 50% 50% / 52% 48% 55% 45%; filter: blur(10px); }   /* the same wash as December's words */
+.cake img { width: 100%; mix-blend-mode: multiply;
+  mask-image: linear-gradient(to right, transparent, #000 7%, #000 94%, transparent), linear-gradient(to bottom, transparent, #000 6%, #000 96%, transparent);
+  mask-composite: intersect; animation: bob 3s ease-in-out infinite alternate; }
+.cake span { color: #c4613f; font-size: clamp(13px, 3cqw, 18px); font-weight: 700; text-align: center; white-space: nowrap; }
+
+/* full pages over the calendar: why this theme, then the card */
+.over { position: fixed; inset: 0; z-index: 20; display: none; background: inherit; }
+.over.on { display: flex; }
+/* grid corners: behind the tiles, which multiply onto the page */
+.gdeco { position: absolute; z-index: -1; pointer-events: none; mix-blend-mode: multiply; }
+.gdeco.gl { top: 0; left: 0; width: min(46vh, 24vw); }
+.gdeco.gr { top: 0; right: .5vw; width: 28vw; }
+.why { flex-direction: column; align-items: center; padding: 5vh 6vw 4vh; overflow-y: auto; }
+/* centred when it fits, scrolls from the top when it does not */
+.why h2 { margin-top: auto; } .why .next { margin-bottom: auto; }
+.why h2 { margin-bottom: 3vh; font-size: clamp(36px, 7vh, 72px); color: #c4613f; font-weight: 700; }
+.why ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4vh 3vw; max-width: 1300px; }
+.why li { display: flex; align-items: center; gap: 1.2vw; font-size: clamp(17px, 2.6vh, 27px); line-height: 1.2; }
+.why li p { margin: 0; }
+/* faded cut-outs round the edges, behind the words (the page is its own layer, so z-index -1 stays on it) */
+.wd-deco { position: absolute; z-index: -1; opacity: .42; mix-blend-mode: multiply; pointer-events: none; }
+.wd-deco.tl { top: 3vh; left: 2vw; width: 12vw; rotate: -8deg; } .wd-deco.tr { top: 0; right: 3vw; width: 9vw; }
+.wd-deco.bl { bottom: 2vh; left: 2vw; width: 11vw; } .wd-deco.br { bottom: 4vh; right: 2vw; width: 17vw; rotate: -6deg; }
+.wd-deco.top { top: -1vh; left: 50%; translate: -50% 0; width: 34vw; opacity: .3; }
+.why li b { display: block; color: #c4613f; }
+.why li img { flex: none; width: clamp(60px, 10vh, 104px); aspect-ratio: 1; object-fit: cover; mix-blend-mode: multiply;
+  border-radius: 14px 18px 12px 16px; rotate: -2deg; }
+.why li:nth-child(even) img { rotate: 2deg; }
+.next { margin: 3.5vh 0 0; color: #c4613f; font-size: clamp(22px, 3.4vh, 34px); font-weight: 700; cursor: pointer; }
+.cardv { align-items: center; justify-content: center; gap: 4vw; padding: 3vh 4vw; }
+/* confetti scattered on the page, and painted cut-outs round the card; all under it (z -1) */
+.cardv::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: url(../media/bg-card-confetti.webp) 0 0 / 42vh repeat; mix-blend-mode: multiply; opacity: .4; }
+.cd { position: absolute; z-index: -1; mix-blend-mode: multiply; pointer-events: none; }
+.cd.bunting { top: -1vh; left: 0; width: 100vw; opacity: .8; }
+.cd.balloons { left: 4vw; top: 22vh; height: 68vh; opacity: .85; }
+.cd.gifts { right: 6vw; bottom: 3vh; width: 24vh; opacity: .9; }
+/* tucked under the card's left side, as if the card has just been pulled out of it */
+.cd.envelope { left: calc(50vw - (51.75vh + 18.5vw) / 2 - 20vh); bottom: 3vh; width: 36vh; rotate: -10deg; opacity: .9; }
+.cardv canvas { height: 92vh; aspect-ratio: 9 / 16; rotate: -1deg; box-shadow: 0 10px 34px rgb(80 50 30 / .18); }
+.tags { display: flex; flex-direction: column; align-items: flex-start; gap: 2.2vh; }
+.tag { background: #fbf5ea; padding: .25em .9em .35em; font-size: clamp(20px, 3vh, 30px); font-weight: 700; cursor: pointer;
+  box-shadow: 0 3px 10px rgb(80 50 30 / .12); rotate: -1.5deg; transition: scale .2s; }
+.tag:nth-child(even) { rotate: 1.2deg; }
+.tag:hover { scale: 1.04; }
+.tag.busy { opacity: .7; cursor: progress; }
+.tag.back { display: flex; align-items: center; gap: .5em; margin-top: 2vh; color: #c4613f; }
+.tag.back img { height: 1.3em; mix-blend-mode: multiply; }
+@media (max-aspect-ratio: 4/5) {
+  .wd-deco.tl { width: 24vw; } .wd-deco.tr { width: 18vw; } .wd-deco.bl { width: 24vw; } .wd-deco.br { width: 34vw; }
+  .wd-deco.top { display: none; }   /* no room above the title on a phone */
+  .why h2 { font-size: 10vw; }
+  .why ul { grid-template-columns: 1fr; gap: 1.8vh; }
+  .why li { gap: 4vw; }
+  .cardv { flex-direction: column; gap: 2vh; padding: 2vh 3vw; }
+  .cd.balloons { left: 1vw; top: auto; bottom: 1vh; height: 20vh; }
+  .cd.gifts { right: 2vw; bottom: 1vh; width: 22vw; }
+  .cd.envelope { display: none; }   /* the card fills the phone's width: nowhere for it to peek out */
+  .gdeco.gl { width: 26vw; } .gdeco.gr { width: 38vw; }
+  .cardv canvas { height: auto; width: min(94vw, 78vh * 9 / 16); }
+  .tags { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 1.2vh 3vw; }
+  .tag { font-size: 18px; }
+  .tag.back { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .cake img { animation: none; } }
